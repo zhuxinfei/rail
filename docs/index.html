@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rail — 团队 Git 工作流助手</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --dim: #8b949e;
+    --accent: #58a6ff;
+    --green: #7ee787;
+    --red: #f85149;
+    --yellow: #d29922;
+    --purple: #a371f7;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.7;
+  }
+  .container { max-width: 860px; margin: 0 auto; padding: 40px 24px 80px; }
+
+  /* Header */
+  header { text-align: center; padding: 60px 0 40px; border-bottom: 1px solid var(--border); margin-bottom: 40px; }
+  header h1 { font-size: 36px; margin-bottom: 8px; }
+  header .tagline { color: var(--dim); font-size: 16px; }
+
+  /* Sections */
+  section { margin-bottom: 48px; }
+  h2 { font-size: 22px; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 17px; margin-top: 28px; margin-bottom: 12px; }
+  p { margin-bottom: 12px; color: var(--dim); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* Code */
+  code { font-family: 'SF Mono', 'Fira Code', monospace; background: var(--surface); padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+  pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; overflow-x: auto; margin-bottom: 16px; }
+  pre code { background: none; padding: 0; font-size: 13px; line-height: 1.7; }
+
+  /* Terminal mock */
+  .terminal { background: #0d1117; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+  .terminal-bar { background: var(--surface); padding: 8px 16px; display: flex; gap: 6px; }
+  .terminal-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .terminal-body { padding: 16px 20px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 13px; line-height: 1.8; }
+  .prompt { color: var(--accent); }
+  .cmd { color: var(--green); }
+  .question { color: #d2a8ff; }
+  .answer { color: var(--text); }
+  .comment { color: var(--dim); }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 14px; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface); font-weight: 600; color: var(--text); }
+  td { color: var(--dim); }
+  td code { color: var(--text); }
+
+  /* Tags */
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+  .tag-green { background: #238636; color: #fff; }
+  .tag-red { background: #da3633; color: #fff; }
+  .tag-blue { background: #1f6feb; color: #fff; }
+  .tag-purple { background: #8957e5; color: #fff; }
+  .tag-yellow { background: #9e6a03; color: #fff; }
+
+  /* Cards */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .card h4 { font-size: 14px; margin-bottom: 4px; }
+  .card p { font-size: 13px; margin: 0; }
+
+  /* Alerts */
+  .alert { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+  .alert-warn { background: rgba(210,153,34,.15); border: 1px solid rgba(210,153,34,.4); color: var(--yellow); }
+  .alert-info { background: rgba(88,166,255,.15); border: 1px solid rgba(88,166,255,.4); color: var(--accent); }
+  .alert-err { background: rgba(248,81,73,.15); border: 1px solid rgba(248,81,73,.4); color: var(--red); }
+
+  /* Nav */
+  nav { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--border); padding: 12px 24px; z-index: 10; display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; }
+  nav a { color: var(--dim); }
+  nav a:hover { color: var(--text); text-decoration: none; }
+
+  /* Flow diagram */
+  .flow-box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; text-align: center; font-size: 15px; margin-bottom: 16px; }
+  .flow-box .arrow { color: var(--dim); margin: 0 8px; }
+
+  /* Footer */
+  footer { text-align: center; padding: 40px 0; border-top: 1px solid var(--border); color: var(--dim); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <a href="#intro">简介</a>
+  <a href="#install">安装</a>
+  <a href="#quickstart">快速开始</a>
+  <a href="#commands">命令参考</a>
+  <a href="#types">Type 体系</a>
+  <a href="#dashboard">看板</a>
+  <a href="#ci">CI 集成</a>
+  <a href="#faq">FAQ</a>
+</nav>
+
+<header>
+  <h1>🚂 Rail</h1>
+  <p class="tagline">团队 Git 工作流助手 — 交互式引导 · 策略护栏 · 全链路可溯源</p>
+</header>
+
+<div class="container">
+
+<!-- 简介 -->
+<section id="intro">
+  <h2>简介</h2>
+  <p>Rail 是一个 CLI 优先的 Git 工作流管控工具。它用<strong>交互式引导</strong>替代裸 Git 命令，让团队成员不需要记住分支命名规范、commit 格式、合并策略——只需要在菜单中选择正确的选项。</p>
+
+  <div class="cards">
+    <div class="card">
+      <h4>🎯 交互式引导</h4>
+      <p>每个操作都有菜单选择、默认值和确认步骤，新手也能正确使用</p>
+    </div>
+    <div class="card">
+      <h4>🛡️ 策略护栏</h4>
+      <p>dev 永远不能合入 feature/pre/master，防止未测试代码上线</p>
+    </div>
+    <div class="card">
+      <h4>🔍 全链路可溯源</h4>
+      <p>每次推送自动记录日志，trace 命令追溯分支来源和合并历史</p>
+    </div>
+    <div class="card">
+      <h4>📊 可视化看板</h4>
+      <p>一键启动 Web 看板，浏览器中查看所有分支状态和流向</p>
+    </div>
+  </div>
+
+  <h3>分支模型</h3>
+  <div class="flow-box">
+    <span style="color:var(--accent)">feature/*</span>
+    <span class="arrow">→</span>
+    <span style="color:var(--green)">dev</span>
+    <span class="arrow">→</span>
+    <span style="color:var(--yellow)">pre</span>
+    <span class="arrow">→</span>
+    <span style="color:var(--text)">master</span>
+    <span style="margin: 0 16px; color: var(--dim);">|</span>
+    <span style="color:#f0883e">hotfix/*</span>
+    <span class="arrow">→</span>
+    <span style="color:var(--green)">dev</span>
+    <span class="arrow">→</span>
+    <span style="color:var(--yellow)">pre</span>
+    <span class="arrow">→</span>
+    <span style="color:var(--text)">master</span>
+    <span style="margin: 0 16px; color: var(--dim);">|</span>
+    <span style="color:var(--purple)">refactor/*</span>
+    <span class="arrow">→</span>
+    <span style="color:var(--green)">dev</span>
+    <span class="arrow">→</span>
+    <span style="color:var(--yellow)">pre</span>
+  </div>
+  <div class="alert alert-err">⛔ <strong>核心铁律：</strong>dev 永远不能合入 feature/*、hotfix/*、refactor/*、pre 或 master。</div>
+</section>
+
+<!-- 安装 -->
+<section id="install">
+  <h2>安装</h2>
+  <h3>环境要求</h3>
+  <p>Node.js ≥ 18、Git</p>
+
+  <h3>npm 全局安装（推荐）</h3>
+  <pre><code>npm install -g rail-git</code></pre>
+  <p>安装后即可在任意 Git 仓库中使用 <code>rail</code> 命令。</p>
+
+  <h3>验证安装</h3>
+  <pre><code>rail --help</code></pre>
+
+  <h3>项目内安装</h3>
+  <pre><code>npm install --save-dev rail-git
+npx rail --help</code></pre>
+</section>
+
+<!-- 快速开始 -->
+<section id="quickstart">
+  <h2>快速开始</h2>
+
+  <h3>1. 初始化项目</h3>
+  <pre><code>cd your-project/
+rail init</code></pre>
+  <div class="terminal">
+    <div class="terminal-bar">
+      <span class="terminal-dot" style="background:#ff5f57"></span>
+      <span class="terminal-dot" style="background:#febc2e"></span>
+      <span class="terminal-dot" style="background:#28c840"></span>
+    </div>
+    <div class="terminal-body">
+      <span class="prompt">$</span> <span class="cmd">rail init</span><br>
+      <span style="color:var(--green)">🚂 Rail — 团队分支管理助手</span><br>
+      <span class="question">? 主干分支叫什么？</span> <span class="comment">(master)</span><br>
+      <span class="question">? 预发布分支？</span> <span class="comment">(pre)</span><br>
+      <span class="question">? 测试集成分支？</span> <span class="comment">(dev)</span><br>
+      <span class="cmd">✓ .rail/config.json 已创建</span><br>
+      <span class="cmd">✓ Git hooks 已安装 (commit-msg, pre-push)</span><br>
+      <span class="cmd">✓ 初始化完成！其他成员 clone 后无需再次 init</span>
+    </div>
+  </div>
+
+  <h3>2. 开始一个新功能</h3>
+  <pre><code>rail start</code></pre>
+  <div class="terminal">
+    <div class="terminal-bar">
+      <span class="terminal-dot" style="background:#ff5f57"></span>
+      <span class="terminal-dot" style="background:#febc2e"></span>
+      <span class="terminal-dot" style="background:#28c840"></span>
+    </div>
+    <div class="terminal-body">
+      <span class="prompt">$</span> <span class="cmd">rail start</span><br>
+      <span class="question">? 你要做什么？</span><br>
+      <span class="answer">  ❯ 🚀 feature — 新功能开发</span><br>
+      <span class="comment">    🐛 hotfix — 线上问题修复</span><br>
+      <span class="comment">    🔧 refactor — 代码重构</span><br>
+      <span class="question">? 简单描述一下（英文，用空格分隔）：</span> <span class="answer">user avatar upload</span><br>
+      <span class="cmd">✓ feature/20260528-user-avatar-upload</span>
+    </div>
+  </div>
+
+  <h3>3. 提交代码</h3>
+  <pre><code>rail save</code></pre>
+  <div class="terminal">
+    <div class="terminal-bar">
+      <span class="terminal-dot" style="background:#ff5f57"></span>
+      <span class="terminal-dot" style="background:#febc2e"></span>
+      <span class="terminal-dot" style="background:#28c840"></span>
+    </div>
+    <div class="terminal-body">
+      <span class="prompt">$</span> <span class="cmd">rail save</span><br>
+      <span class="comment">  → 暂存所有改动...</span><br>
+      <span class="question">? 改动类型：</span><br>
+      <span class="answer">  ❯ ✨ feat — 新功能</span><br>
+      <span class="comment">    🐛 fix — 修复</span><br>
+      <span class="comment">    📝 docs — 文档</span><br>
+      <span class="comment">    ...</span><br>
+      <span class="question">? 是否指定影响范围（如 auth, cart, ui）？</span> <span class="comment">(y/N)</span> <span class="answer">y</span><br>
+      <span class="question">? 影响范围：</span> <span class="answer">user</span><br>
+      <span class="question">? 提交说明：</span> <span class="comment">(add user avatar upload feature)</span><br>
+      <span class="cmd">✓ feat(user): add user avatar upload feature  (a1b2c3d)</span>
+    </div>
+  </div>
+
+  <h3>4. 推送到远程 & 提交测试</h3>
+  <pre><code>rail push
+rail ship</code></pre>
+  <div class="terminal">
+    <div class="terminal-bar">
+      <span class="terminal-dot" style="background:#ff5f57"></span>
+      <span class="terminal-dot" style="background:#febc2e"></span>
+      <span class="terminal-dot" style="background:#28c840"></span>
+    </div>
+    <div class="terminal-body">
+      <span class="prompt">$</span> <span class="cmd">rail ship</span><br>
+      <span class="question">? 当前分支 feature/user-avatar-upload，合入到哪？</span><br>
+      <span class="answer">  ❯ 🧪 dev — 提交测试</span><br>
+      <span class="comment">    🚦 pre — 提交预发布</span><br>
+      <span class="comment">    🚀 master — 发布上线</span><br>
+      <span class="question">? 确认: 将 feature/user-avatar-upload 合入 dev？</span> <span class="comment">(Y/n)</span><br>
+      <span class="cmd">✓ 已合入 dev，切回 feature/user-avatar-upload</span>
+    </div>
+  </div>
+</section>
+
+<!-- 命令参考 -->
+<section id="commands">
+  <h2>命令参考</h2>
+
+  <h3>日常工作流（天天用）</h3>
+  <table>
+    <tr><th>命令</th><th>说明</th><th>交互方式</th></tr>
+    <tr><td><code>rail start</code></td><td>创建新的工作分支</td><td>选类型 → 写描述 → 自动命名 → 自动切分支</td></tr>
+    <tr><td><code>rail save</code></td><td>提交代码</td><td>自动 stage → 选 type → 默认文案 → 确认提交</td></tr>
+    <tr><td><code>rail push</code></td><td>推送当前分支</td><td>自动推当前分支，显示推送结果</td></tr>
+    <tr><td><code>rail ship</code></td><td>合入到 dev/pre/master</td><td>选目标 → 确认 → 自动合并 → 自动推送 → 切回</td></tr>
+    <tr><td><code>rail switch</code></td><td>切换到其他分支</td><td>列出本地分支 → 方向键选择 → 快速切换</td></tr>
+    <tr><td><code>rail update</code></td><td>拉取最新代码</td><td>Fetch + pull --ff-only，显示落后/超前</td></tr>
+  </table>
+
+  <h3>查看 & 追溯</h3>
+  <table>
+    <tr><th>命令</th><th>说明</th></tr>
+    <tr><td><code>rail status</code></td><td>查看当前分支、工作树状态、远程同步状态</td></tr>
+    <tr><td><code>rail log</code></td><td>最近 20 条提交，按 type 着色</td></tr>
+    <tr><td><code>rail diff</code></td><td>显示未暂存改动摘要</td></tr>
+    <tr><td><code>rail trace</code></td><td>追溯分支的提交和合并历史</td></tr>
+  </table>
+
+  <h3>分支管理</h3>
+  <table>
+    <tr><th>命令</th><th>说明</th></tr>
+    <tr><td><code>rail cleanup</code></td><td>勾选删除已合并的工作分支（本地 + 远程）</td></tr>
+    <tr><td><code>rail undo</code></td><td>撤销最近一次提交（支持 soft/mixed/hard）</td></tr>
+  </table>
+
+  <h3>发布流程</h3>
+  <table>
+    <tr><th>命令</th><th>说明</th></tr>
+    <tr><td><code>rail release</code></td><td>pre → master 合并，打 tag，推送</td></tr>
+    <tr><td><code>rail sync-dev</code></td><td>master 强同步到 dev（发布后同步）</td></tr>
+  </table>
+
+  <h3>诊断 & CI</h3>
+  <table>
+    <tr><th>命令</th><th>说明</th></tr>
+    <tr><td><code>rail doctor</code></td><td>检查 Git、分支、配置、Hooks 状态</td></tr>
+    <tr><td><code>rail ci</code></td><td>CI 中验证分支合并策略和 commit 格式</td></tr>
+    <tr><td><code>rail dashboard</code></td><td>启动本地 Web 看板（localhost:3456）</td></tr>
+  </table>
+
+  <h3>全局选项</h3>
+  <table>
+    <tr><th>选项</th><th>说明</th></tr>
+    <tr><td><code>--dry-run</code></td><td>预览操作，不实际执行 Git 命令</td></tr>
+    <tr><td><code>--yes</code> / <code>-y</code></td><td>跳过交互确认</td></tr>
+    <tr><td><code>--no-interactive</code></td><td>禁用交互模式（用于 CI / 自动化脚本）</td></tr>
+  </table>
+</section>
+
+<!-- Type 体系 -->
+<section id="types">
+  <h2>Type 体系</h2>
+
+  <h3>Commit Type</h3>
+  <table>
+    <tr><th>Type</th><th>标签</th><th>默认 Commit Text</th></tr>
+    <tr><td><code>feat</code></td><td>✨ 新功能</td><td><code>add [scope] [desc] feature</code></td></tr>
+    <tr><td><code>fix</code></td><td>🐛 修复</td><td><code>fix [scope] [desc] issue</code></td></tr>
+    <tr><td><code>docs</code></td><td>📝 文档</td><td><code>update [scope] documentation</code></td></tr>
+    <tr><td><code>style</code></td><td>🎨 样式</td><td><code>adjust [scope] styles</code></td></tr>
+    <tr><td><code>refactor</code></td><td>🔧 重构</td><td><code>refactor [scope] code</code></td></tr>
+    <tr><td><code>perf</code></td><td>⚡ 性能</td><td><code>optimize [scope] performance</code></td></tr>
+    <tr><td><code>test</code></td><td>✅ 测试</td><td><code>add [scope] tests</code></td></tr>
+    <tr><td><code>chore</code></td><td>📦 杂项</td><td><code>update [scope] config</code></td></tr>
+  </table>
+
+  <h3>分支 Type</h3>
+  <table>
+    <tr><th>Type</th><th>标签</th><th>命名模板</th><th>从哪个分支创建</th></tr>
+    <tr><td><code>feature</code></td><td>🚀 新功能开发</td><td><code>feature/YYYYMMDD-desc</code></td><td>master</td></tr>
+    <tr><td><code>hotfix</code></td><td>🐛 线上问题修复</td><td><code>hotfix/YYYYMMDD-desc</code></td><td>master</td></tr>
+    <tr><td><code>refactor</code></td><td>🔧 代码重构</td><td><code>refactor/YYYYMMDD-desc</code></td><td>master</td></tr>
+  </table>
+</section>
+
+<!-- 看板 -->
+<section id="dashboard">
+  <h2>Web 可视化看板</h2>
+  <pre><code>rail dashboard</code></pre>
+  <p>启动后浏览器访问 <code>http://localhost:3456</code>，可以看到：</p>
+  <ul style="color:var(--dim);padding-left:20px;">
+    <li>所有分支的实时列表（按类型着色）</li>
+    <li>分支流向拓扑图</li>
+    <li>当前所在分支高亮</li>
+    <li>策略说明（禁止项标注）</li>
+  </ul>
+  <p>按 <code>Ctrl+C</code> 停止看板。</p>
+</section>
+
+<!-- CI 集成 -->
+<section id="ci">
+  <h2>CI 集成</h2>
+  <p>在 CI pipeline 中使用 <code>rail ci</code> 验证：</p>
+
+  <h3>验证合并方向</h3>
+  <pre><code>rail ci --source feature/xxx --target dev</code></pre>
+  <p>如果 source → target 的合并被策略禁止，CI 会失败。</p>
+
+  <h3>验证 Commit 格式</h3>
+  <pre><code>rail ci --source feature/xxx --target pre --range origin/pre..HEAD</code></pre>
+  <p>检查范围内的所有 commit message 是否符合规范格式。</p>
+
+  <div class="alert alert-info">
+    <strong>GitHub Actions 示例：</strong>
+    <pre style="margin:8px 0 0;background:#0d1117;"><code>- name: Rail Policy Check
+  run: |
+    npm install -g /path/to/rail
+    rail ci --source ${{ github.head_ref }} --target ${{ github.base_ref }}</code></pre>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section id="faq">
+  <h2>FAQ</h2>
+
+  <h3>为什么 dev 不能合入其他分支？</h3>
+  <p>dev 是测试集成分支，上面可能包含未经过完整测试的代码。如果 dev 合入 pre 或 master，未测试的代码就会直接上线。Rail 在策略层面禁止了这个方向。</p>
+
+  <h3>如果 merge 发生冲突怎么办？</h3>
+  <p>Rail 会显示 Git 的冲突提示。请手动解决冲突后，使用 <code>rail save</code> 提交解决结果。Rail 不干预冲突解决过程。</p>
+
+  <h3>可以在 CI / 脚本里用吗？</h3>
+  <p>可以。使用 <code>--no-interactive</code> 禁用交互模式，或使用 <code>--yes</code> 跳过确认。<code>rail ci</code> 命令专为 CI 场景设计。</p>
+
+  <h3>已有的老旧分支能用 Rail 管理吗？</h3>
+  <p>可以。只要分支命名符合 <code>type/YYYYMMDD-description</code> 格式，Rail 就能识别。不符合规范的老分支会被分类为 "unknown"，不影响使用但不会享受策略保护。</p>
+
+  <h3>团队成员需要每个人都 init 吗？</h3>
+  <p>不需要。一个人 <code>rail init</code> 后提交 <code>.rail/config.json</code>，其他成员 clone 后自动读取配置。但 Git hooks 需要在每个人本地执行 <code>rail init --no-interactive</code> 安装。</p>
+
+  <h3>支持哪些操作系统？</h3>
+  <p>macOS 完全支持。Windows 需要 Git for Windows（其 hook runner 兼容 POSIX shell）。</p>
+</section>
+
+</div>
+
+<footer>
+  <p>Rail v0.2.0 — Built for frontend teams who want predictable Git workflows.</p>
+</footer>
+
+</body>
+</html>

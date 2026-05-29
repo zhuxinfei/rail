@@ -1,0 +1,42 @@
+{
+  "name": "rail-git",
+  "version": "0.2.0",
+  "description": "交互式 Git 工作流助手 — 团队分支管理，有规可循。",
+  "keywords": [
+    "git",
+    "workflow",
+    "cli",
+    "branch",
+    "release",
+    "conventional-commits",
+    "branch-management"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "rail": "./bin/rail.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "hooks/"
+  ],
+  "rail": {
+    "displayName": "Rail",
+    "cmdName": "rail"
+  },
+  "scripts": {
+    "validate:policy": "node scripts/validate-policy.js",
+    "test:unit": "node scripts/test-unit.js",
+    "test:cli": "node scripts/test-cli.js",
+    "test": "npm run validate:policy && npm run test:unit && npm run test:cli",
+    "rename": "node scripts/rename.js",
+    "prepublishOnly": "npm test"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@inquirer/prompts": "^8.5.0",
+    "chalk": "^4.1.2"
+  }
+}
