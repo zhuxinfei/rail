@@ -4,7 +4,45 @@ const { select, input, confirm: confirmPrompt } = require('@inquirer/prompts');
 const { commitTypeChoices, buildDefaultMessage } = require('../types');
 const { validateCommitMessage } = require('../policy');
 const git = require('../git');
+const ai = require('../ai');
 const { c, done, step, opLog } = require('../output');
+
+function commitWithMessage(cwd, full, aiSuggestion) {
+  step('stage all changes...');
+  git.stageAll(cwd);
+  git.runGit(['commit', '-m', full], { cwd });
+
+  const hash = git.currentCommit(cwd);
+  const branch = git.currentBranch(cwd);
+  opLog(cwd, 'save', `commit ${hash} on ${branch}`);
+
+  if (aiSuggestion) {
+    ai.appendChangeLog(cwd, {
+      ts: new Date().toISOString(),
+      branch,
+      commit: hash,
+      subject: full,
+      plainSummary: aiSuggestion.plainSummary,
+      changelogItems: aiSuggestion.changelogItems,
+    });
+  }
+
+  done(`${full}  (${hash})`);
+}
+
+async function tryAISuggestion(cwd) {
+  const stat = git.diffStat(cwd);
+  const diff = git.diffText(cwd);
+  try {
+    const suggestion = await ai.suggestCommit({ stat, diff });
+    if (suggestion && validateCommitMessage(suggestion.commitSubject)) {
+      return suggestion;
+    }
+  } catch (_) {
+    console.log(c.warn('AI suggestion unavailable; falling back to manual commit text.'));
+  }
+  return null;
+}
 
 async function run({ cwd, config, args, flags }) {
   const ms = git.mergeStatus(cwd);
@@ -17,7 +55,7 @@ async function run({ cwd, config, args, flags }) {
     });
     if (!ok) { console.log('已取消。执行 rail abort 可取消合并。'); return; }
 
-    step('提交合并...');
+    step('commit merge...');
     git.runGit(['commit', '--no-edit'], { cwd });
     const branch = git.currentBranch(cwd);
     const hash = git.currentCommit(cwd);
@@ -26,7 +64,7 @@ async function run({ cwd, config, args, flags }) {
     if (git.hasRemote(cwd)) {
       git.maybePush(branch, cwd, flags);
     }
-    done(`合并提交完成 (${hash})`);
+    done(`merge commit completed (${hash})`);
     return;
   }
 
@@ -43,6 +81,40 @@ async function run({ cwd, config, args, flags }) {
     return;
   }
 
+  const aiSuggestion = await tryAISuggestion(cwd);
+  if (flags.interactive === false && aiSuggestion) {
+    commitWithMessage(cwd, aiSuggestion.commitSubject, aiSuggestion);
+    return;
+  }
+
+  if (flags.interactive !== false && aiSuggestion) {
+    console.log(c.bold('\nAI 建议:'));
+    console.log(`  ${aiSuggestion.commitSubject}`);
+    console.log(c.dim(`  ${aiSuggestion.plainSummary}`));
+
+    const choice = await select({
+      message: '使用 AI 提交信息？',
+      choices: [
+        { name: '使用建议', value: 'accept' },
+        { name: '编辑建议', value: 'edit' },
+        { name: '手动填写', value: 'manual' },
+      ],
+      loop: false,
+    });
+
+    if (choice !== 'manual') {
+      const full = choice === 'edit'
+        ? await input({ message: '提交信息:', default: aiSuggestion.commitSubject })
+        : aiSuggestion.commitSubject;
+      if (!validateCommitMessage(full)) {
+        console.error(`提交信息格式不正确: ${full}`);
+        process.exit(1);
+      }
+      commitWithMessage(cwd, full, aiSuggestion);
+      return;
+    }
+  }
+
   let type, scope = '', message;
 
   if (flags.interactive === false) {
@@ -51,7 +123,7 @@ async function run({ cwd, config, args, flags }) {
     message = flags.message || 'update';
   } else {
     type = await select({
-      message: '改动类型：',
+      message: '改动类型？',
       choices: commitTypeChoices(),
       loop: false,
     });
@@ -61,12 +133,12 @@ async function run({ cwd, config, args, flags }) {
       default: false,
     });
     if (hasScope) {
-      scope = await input({ message: '影响范围：' });
+      scope = await input({ message: '影响范围:' });
     }
 
     const defaultMsg = buildDefaultMessage(type, scope, '');
     message = await input({
-      message: '提交说明：',
+      message: '提交说明:',
       default: defaultMsg,
     });
   }
@@ -77,13 +149,7 @@ async function run({ cwd, config, args, flags }) {
     process.exit(1);
   }
 
-  step('暂存所有改动...');
-  git.stageAll(cwd);
-  git.runGit(['commit', '-m', full], { cwd });
-  const hash = git.currentCommit(cwd);
-  const branch = git.currentBranch(cwd);
-  opLog(cwd, 'save', `commit ${hash} on ${branch}`);
-  done(`${full}  (${hash})`);
+  commitWithMessage(cwd, full, null);
 }
 
 module.exports = { run };

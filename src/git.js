@@ -135,6 +135,18 @@ function diffSummary(cwd, staged = false) {
   return captureGit(args, cwd);
 }
 
+function diffText(cwd, staged = false) {
+  const args = ['diff'];
+  if (staged) args.push('--staged');
+  return captureGit(args, cwd);
+}
+
+function diffStat(cwd, staged = false) {
+  const args = ['diff', '--stat'];
+  if (staged) args.push('--staged');
+  return captureGit(args, cwd);
+}
+
 function traceBranch(branch, cwd, productionBranch = 'master') {
   const base = mergeBase(productionBranch, branch, cwd);
   const log = captureGit([
@@ -258,6 +270,8 @@ module.exports = {
   deleteBranch,
   commitLog,
   diffSummary,
+  diffText,
+  diffStat,
   traceBranch,
   aheadBehind,
   currentCommit,

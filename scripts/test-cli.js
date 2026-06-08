@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const rail = path.resolve(__dirname, '..', 'bin', 'rail.js');
 
@@ -13,6 +13,7 @@ function run(command, args, cwd, options = {}) {
   return spawnSync(command, args, {
     cwd, encoding: 'utf8',
     input: options.input,
+    env: options.env || process.env,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 }
@@ -29,6 +30,16 @@ function mustFail(command, args, cwd) {
   const result = run(command, args, cwd);
   assert.notStrictEqual(result.status, 0, `${command} ${args.join(' ')} should fail`);
   return result;
+}
+
+function waitForFile(file, timeout = 5000) {
+  const start = Date.now();
+  while (!fs.existsSync(file)) {
+    if (Date.now() - start > timeout) {
+      throw new Error(`Timed out waiting for ${file}`);
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
 }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rail-v2-'));
@@ -80,5 +91,65 @@ must('node', [path.resolve(__dirname, '..', 'hooks', 'commit-msg.js'), path.join
 fs.appendFileSync(path.join(tmp, 'README.md'), 'dirty\n');
 const dirtyReject = mustFail('node', [rail, 'start', 'feature', 'test-feature', '--no-interactive'], tmp);
 assert.match(dirtyReject.stderr, /not clean/);
+
+// Manual save still works without AI config
+const manualSave = must('node', [rail, 'save', '--no-interactive', '--type', 'docs', '--message', 'update readme'], tmp, {
+  env: {
+    ...process.env,
+    RAIL_AI_API_KEY: '',
+    RAIL_AI_BASE_URL: '',
+    RAIL_AI_MODEL: '',
+  },
+});
+assert.match(manualSave.stdout, /docs: update readme/);
+
+// AI-assisted save can use an OpenAI-compatible endpoint
+const serverFile = path.join(tmp, 'ai-server.js');
+const portFile = path.join(tmp, 'ai-port.txt');
+fs.writeFileSync(serverFile, `
+const fs = require('fs');
+const http = require('http');
+const server = http.createServer((req, res) => {
+  req.resume();
+  req.on('end', () => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({
+        commitSubject: 'docs(readme): 补充 AI 提交流程说明',
+        plainSummary: '这次更新补充了 README 里的 AI 提交流程说明。',
+        changelogItems: ['补充 AI 提交流程说明。']
+      }) } }]
+    }));
+  });
+});
+server.listen(0, '127.0.0.1', () => {
+  fs.writeFileSync(${JSON.stringify(portFile)}, String(server.address().port));
+});
+process.on('SIGTERM', () => server.close(() => process.exit(0)));
+`);
+const server = spawn(process.execPath, [serverFile], {
+  cwd: tmp,
+  encoding: 'utf8',
+  stdio: 'ignore',
+});
+try {
+  waitForFile(portFile);
+  const aiPort = fs.readFileSync(portFile, 'utf8').trim();
+
+  fs.appendFileSync(path.join(tmp, 'README.md'), 'ai save\n');
+  const aiSave = must('node', [rail, 'save', '--no-interactive'], tmp, {
+    env: {
+      ...process.env,
+      RAIL_AI_API_KEY: 'test-key',
+      RAIL_AI_BASE_URL: `http://127.0.0.1:${aiPort}/v1`,
+      RAIL_AI_MODEL: 'test-model',
+    },
+  });
+  assert.match(aiSave.stdout, /docs\(readme\): 补充 AI 提交流程说明/);
+  const changesLog = fs.readFileSync(path.join(tmp, '.rail', 'logs', 'changes.log'), 'utf8');
+  assert.match(changesLog, /AI 提交流程说明/);
+} finally {
+  server.kill();
+}
 
 console.log('CLI scenario tests passed.');

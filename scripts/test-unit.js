@@ -39,6 +39,45 @@ const cli = require('../src/cli');
 assert.strictEqual(typeof cli.main, 'function');
 assert.strictEqual(typeof cli.parseArgs, 'function');
 
+// Test ai.js
+const ai = require('../src/ai');
+const oldEnv = { ...process.env };
+delete process.env.RAIL_AI_API_KEY;
+delete process.env.RAIL_AI_BASE_URL;
+delete process.env.RAIL_AI_MODEL;
+assert.strictEqual(ai.loadAIConfig().enabled, false);
+
+process.env.RAIL_AI_API_KEY = 'test-key';
+process.env.RAIL_AI_BASE_URL = 'https://ai.example.test/v1';
+process.env.RAIL_AI_MODEL = 'test-model';
+const aiConfig = ai.loadAIConfig();
+assert.strictEqual(aiConfig.enabled, true);
+assert.strictEqual(aiConfig.apiKey, 'test-key');
+assert.strictEqual(aiConfig.baseUrl, 'https://ai.example.test/v1');
+assert.strictEqual(aiConfig.model, 'test-model');
+
+const truncated = ai.truncateDiff('a'.repeat(120), 20);
+assert.strictEqual(truncated.includes('[diff truncated]'), true);
+assert.strictEqual(truncated.length <= 60, true);
+assert.match(ai.buildPrompt({ stat: 'README.md | 1 +', diff: '+hello' }), /commitSubject .*Chinese/i);
+
+const parsed = ai.parseAIResponse({
+  choices: [{ message: { content: JSON.stringify({
+    commitSubject: 'feat(button): improve disabled state',
+    plainSummary: 'Disabled buttons are clearer.',
+    changelogItems: ['Improved Button disabled styling.']
+  }) } }]
+});
+assert.strictEqual(parsed.commitSubject, 'feat(button): improve disabled state');
+assert.strictEqual(parsed.plainSummary, 'Disabled buttons are clearer.');
+assert.deepStrictEqual(parsed.changelogItems, ['Improved Button disabled styling.']);
+process.env = oldEnv;
+
+// Test git.js
+const git = require('../src/git');
+assert.strictEqual(typeof git.diffText, 'function');
+assert.strictEqual(typeof git.diffStat, 'function');
+
 // Test parseArgs
 const { args, flags } = cli.parseArgs(['start', 'feature', '--dry-run']);
 assert.strictEqual(args[0], 'feature');
